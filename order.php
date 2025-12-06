@@ -455,7 +455,7 @@ function applyFilter(defaultFilter = '') {
         if (!filter || sourceCell.textContent.trim() === filter) {
             row.style.display = '';
         } else {
-            row.style.display = 'none';
+            row.style.display = 'none'; 
         }
     });
 }

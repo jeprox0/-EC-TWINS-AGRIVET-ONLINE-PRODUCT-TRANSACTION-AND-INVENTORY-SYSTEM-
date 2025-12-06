@@ -67,34 +67,45 @@ $brandId = $product['brand_id'] ?? null;
 
 $relatedProducts = [];
 if ($categoryId || $brandId) {
-    $relatedQuery = "
+ $relatedQuery = "
+    SELECT 
+        p.product_id,
+        p.name,
+        p.description,
+        p.price,
+        p.image,
+        p.unit_type,
+        p.qty_per_unit,
+        c.name AS category_name,
+        br.name AS brand_name,
+        b.branch_id,
+        b.name AS branch_name,
+
+        -- Available stock (never negative)
+        COALESCE(i.stock_quantity, 0) AS stock_quantity
+
+    FROM products p
+    LEFT JOIN categories c ON p.category_id = c.category_id
+    LEFT JOIN brands br ON p.brand_id = br.brand_id
+
+    LEFT JOIN (
         SELECT 
-            p.product_id,
-            p.name,
-            p.description,
-            p.price,
-            p.image,
-            p.unit_type,
-            p.qty_per_unit,
-            c.name AS category_name,
-            br.name AS brand_name,
-            b.branch_id,
-            b.name AS branch_name,
-            COALESCE(i.quantity, 0) AS stock_quantity
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.category_id
-        LEFT JOIN brands br ON p.brand_id = br.brand_id
-        LEFT JOIN (
-            SELECT product_id, branch_id, SUM(quantity) AS quantity
-            FROM inventory
-            GROUP BY product_id, branch_id
-        ) i ON i.product_id = p.product_id
-        LEFT JOIN branches b ON b.branch_id = i.branch_id
-        WHERE (p.category_id = ? OR p.brand_id = ?)
-          AND p.product_id != ?
-        ORDER BY p.created_at DESC
-        LIMIT 20
-    ";
+            product_id, 
+            branch_id, 
+            SUM(GREATEST(quantity - quantity_reserved, 0)) AS stock_quantity
+        FROM inventory
+        GROUP BY product_id, branch_id
+    ) i ON i.product_id = p.product_id
+
+    LEFT JOIN branches b ON b.branch_id = i.branch_id
+
+    WHERE (p.category_id = ? OR p.brand_id = ?)
+      AND p.product_id != ?
+
+    ORDER BY p.created_at DESC
+    LIMIT 20
+";
+
     $stmtRelated = $conn->prepare($relatedQuery);
     $stmtRelated->bind_param("iii", $categoryId, $brandId, $product_id);
     $stmtRelated->execute();

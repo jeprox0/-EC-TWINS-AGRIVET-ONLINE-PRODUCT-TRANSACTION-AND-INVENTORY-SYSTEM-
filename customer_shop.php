@@ -87,7 +87,6 @@ if (isset($_SESSION['customer_id'])) {
     $addrResult = $stmt->get_result();
     $defaultAddress = $addrResult->fetch_assoc();
 }
-
 $query = "
   SELECT 
     p.product_id,
@@ -104,14 +103,16 @@ $query = "
     br.logo AS brand_logo,
     b.branch_id,
     b.name AS branch_name,
-    i.quantity AS stock_quantity,
+
+    -- AVAILABLE STOCK (never negative)
+    GREATEST(i.quantity - i.quantity_reserved, 0) AS stock_quantity,
+
     i.expiration_date
   FROM inventory i
   INNER JOIN (
       SELECT product_id, branch_id, 
              MIN(COALESCE(expiration_date, '9999-12-31')) AS nearest_exp 
       FROM inventory
-      WHERE quantity > 0
       GROUP BY product_id, branch_id
   ) sub 
     ON i.product_id = sub.product_id 
@@ -121,11 +122,12 @@ $query = "
   INNER JOIN branches b ON i.branch_id = b.branch_id
   LEFT JOIN brands br ON p.brand_id = br.brand_id
   LEFT JOIN categories c ON p.category_id = c.category_id
-  WHERE i.quantity > 0 $categoryFilter $searchFilter $brandFilter
-
+  WHERE 1=1 $categoryFilter $searchFilter $brandFilter
   ORDER BY p.name, b.name
   LIMIT $limit OFFSET $offset
 ";
+
+
 
 // Brands Query: fetch all brands
 $brandsQuery = "

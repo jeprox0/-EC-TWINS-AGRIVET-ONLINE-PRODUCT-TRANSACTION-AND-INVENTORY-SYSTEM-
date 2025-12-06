@@ -159,8 +159,9 @@
 
                 <div class="flex justify-between items-center pt-2">
                   <span class="text-xs font-semibold <?= $row['stock_quantity'] > 0 ? 'text-green-700' : 'text-red-600' ?>">
-                    <?= $row['stock_quantity'] > 0 ? 'In Stock (' . $row['stock_quantity'] . ')' : 'Out of Stock' ?>
-                  </span>
+  <?= $row['stock_quantity'] > 0 ? 'In Stock (' . $row['stock_quantity'] . ')' : 'Out of Stock' ?>
+</span>
+
 
                   <?php if ($row['stock_quantity'] > 0): ?>
                     <div class="flex space-x-1.5">

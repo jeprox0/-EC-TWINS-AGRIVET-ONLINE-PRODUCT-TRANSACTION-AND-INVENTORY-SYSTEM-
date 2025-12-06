@@ -11,6 +11,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password_input = $_POST['password'];
     $confirm_password_input = $_POST['confirm_password'] ?? '';
 
+    // Address fields
+    $address_line1 = trim($_POST['address_line1']);
+    $address_line2 = trim($_POST['address_line2']);
+    $city          = trim($_POST['city']);
+    $province      = trim($_POST['province']);
+    $postal_code   = trim($_POST['postal_code']);
+    $phone_number  = trim($_POST['phone_number']);
+
     // 1️⃣ Check if passwords match
     if ($password_input !== $confirm_password_input) {
         echo json_encode(['success' => false, 'message' => 'Passwords do not match!']);
@@ -37,14 +45,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit();
     }
 
-    // 4️⃣ Insert customer
-    $stmt = $conn->prepare("INSERT INTO customers (password, first_name, last_name, email, date_birth, created_at) VALUES (?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("ssssss", $password, $first_name, $last_name, $email, $date_birth, $created_at);
+    // Start transaction
+    $conn->begin_transaction();
 
-    if ($stmt->execute()) {
+    try {
+        // 4️⃣ Insert customer
+        $stmt = $conn->prepare("INSERT INTO customers (password, first_name, last_name, email, date_birth, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssssss", $password, $first_name, $last_name, $email, $date_birth, $created_at);
+        $stmt->execute();
+        $customer_id = $conn->insert_id;
+
+        // 5️⃣ Insert customer address
+        $stmtAddress = $conn->prepare("
+            INSERT INTO customer_address 
+            (customer_id, address_line1, address_line2, city, province, postal_code, phone_number, is_default, created_at, updated_at) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        ");
+        $stmtAddress->bind_param(
+            "issssssss",
+            $customer_id,
+            $address_line1,
+            $address_line2,
+            $city,
+            $province,
+            $postal_code,
+            $phone_number,
+            $created_at,
+            $created_at
+        );
+        $stmtAddress->execute();
+
+        $conn->commit();
+
+        // Optionally, set session
+        $_SESSION['customer_id'] = $customer_id;
+        $_SESSION['customer_name'] = $first_name . ' ' . $last_name;
+
         echo json_encode(['success' => true, 'message' => 'Account created successfully!']);
-    } else {
-        echo json_encode(['success' => false, 'message' => 'Error creating account. Please try again.']);
+
+    } catch (Exception $e) {
+        $conn->rollback();
+        echo json_encode(['success' => false, 'message' => 'Error creating account: ' . $e->getMessage()]);
     }
 }
 ?>

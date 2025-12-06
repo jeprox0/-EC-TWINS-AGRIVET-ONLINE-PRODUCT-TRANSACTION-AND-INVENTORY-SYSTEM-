@@ -134,15 +134,34 @@ if (!$result) {
                       <td>
                         <?= !empty($row['delivered_at']) ? date('Y-m-d H:i', strtotime($row['delivered_at'])) : '-' ?>
                       </td>
-                      <td>
-                        <button type="button" 
-                                class="btn btn-primary btn-sm updateDeliveryBtn"
-                                data-delivery-id="<?= $row['delivery_id'] ?>"
-                                data-order-id="<?= $row['order_id'] ?>"
-                                data-rider-id="<?= $row['rider_id'] ?? '' ?>">
-                          Update
-                        </button>
-                      </td>
+                     <td>
+
+  <!-- Update Rider Button -->
+  <button type="button" 
+          class="btn btn-primary btn-sm updateDeliveryBtn mb-1"
+          data-delivery-id="<?= $row['delivery_id'] ?>"
+          data-order-id="<?= $row['order_id'] ?>"
+          data-rider-id="<?= $row['rider_id'] ?? '' ?>">
+    Update
+  </button>
+
+  <?php if ($row['status'] === 'Shipped'): ?>
+    <!-- Mark Delivered Button -->
+    <button type="button"
+            class="btn btn-success btn-sm deliverBtn"
+            data-order-id="<?= $row['order_id'] ?>"
+            data-rider-id="<?= $row['rider_id'] ?>"
+    >
+      Delivered
+    </button>
+  <?php else: ?>
+    <button class="btn btn-secondary btn-sm" disabled>
+      Completed
+    </button>
+  <?php endif; ?>
+
+</td>
+
                     </tr>
                   <?php endwhile; ?>
                 <?php else: ?>
@@ -213,6 +232,36 @@ if (!$result) {
 <script src="<?= BASE_URL ?>plugins/datatables-buttons/js/buttons.print.min.js"></script>
 <script src="<?= BASE_URL ?>plugins/datatables-buttons/js/buttons.colVis.min.js"></script>
   <script>
+
+    // Mark as Delivered
+document.querySelectorAll(".deliverBtn").forEach(button => {
+  button.addEventListener("click", function () {
+
+    let orderId = this.dataset.orderId;
+    let riderId = this.dataset.riderId || 0;
+
+    if (!confirm("Mark this order as Delivered?")) return;
+
+    fetch("update_order_status.php", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: new URLSearchParams({
+        order_id: orderId,
+        rider_id: riderId,
+        status: "Delivered"
+      })
+    })
+    .then(res => res.json())
+    .then(data => {
+      alert(data.message);
+      if (data.success) location.reload();
+    })
+    .catch(err => console.error("Error:", err));
+  });
+});
+
    $(function () {
   // Custom ordering for Delivery Status column
   $.fn.dataTable.ext.type.order['delivery-status-pre'] = function (data) {

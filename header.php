@@ -136,14 +136,16 @@ $query = "
     br.logo AS brand_logo,
     b.branch_id,
     b.name AS branch_name,
-    i.quantity AS stock_quantity,
-    i.expiration_date
+
+    -- COMPUTE AVAILABLE STOCK
+   GREATEST(i.quantity - i.quantity_reserved, 0) AS stock_quantity,
+
+    i.expiration_date 
   FROM inventory i
   INNER JOIN (
       SELECT product_id, branch_id, 
              MIN(COALESCE(expiration_date, '9999-12-31')) AS nearest_exp
       FROM inventory
-      WHERE quantity > 0
       GROUP BY product_id, branch_id
   ) sub ON i.product_id = sub.product_id 
        AND i.branch_id = sub.branch_id 
@@ -154,7 +156,6 @@ $query = "
   LEFT JOIN categories c ON p.category_id = c.category_id
   WHERE $whereConditions
   ORDER BY p.created_at DESC
-
 ";
 
 $lastCategoryQuery = "
@@ -174,86 +175,90 @@ $categoryResult = $stmt->get_result();
 $lastCategory = $categoryResult->fetch_assoc()['category_id'] ?? null;
 
 if ($lastCategory) {
-    $recommendedQuery = "
-        SELECT 
-            p.product_id,
-            p.name,
-            p.description,
-            p.price,
-            p.image,
-            p.brand_id,
-            p.category_id,
-            p.unit_type,
-            p.qty_per_unit,
-            c.name AS category_name,
-            br.name AS brand_name,
-            br.logo AS brand_logo,
-            b.branch_id,
-            b.name AS branch_name,
-            i.quantity AS stock_quantity,
-            i.expiration_date
-        FROM inventory i
-        INNER JOIN (
-            SELECT product_id, branch_id, 
-                   MIN(COALESCE(expiration_date, '9999-12-31')) AS nearest_exp
-            FROM inventory
-            WHERE quantity > 0
-            GROUP BY product_id, branch_id
-        ) sub ON i.product_id = sub.product_id 
-             AND i.branch_id = sub.branch_id 
-             AND COALESCE(i.expiration_date, '9999-12-31') = sub.nearest_exp
-        INNER JOIN products p ON i.product_id = p.product_id
-        INNER JOIN branches b ON i.branch_id = b.branch_id
-        LEFT JOIN brands br ON p.brand_id = br.brand_id
-        LEFT JOIN categories c ON p.category_id = c.category_id
-        WHERE p.category_id = ?
-        ORDER BY p.created_at DESC
-        LIMIT 8
-    ";
+   $recommendedQuery = "
+    SELECT 
+        p.product_id,
+        p.name,
+        p.description,
+        p.price,
+        p.image,
+        p.brand_id,
+        p.category_id,
+        p.unit_type,
+        p.qty_per_unit,
+        c.name AS category_name,
+        br.name AS brand_name,
+        br.logo AS brand_logo,
+        b.branch_id,
+        b.name AS branch_name,
+
+        -- AVAILABLE STOCK (never negative)
+        GREATEST(i.quantity - i.quantity_reserved, 0) AS stock_quantity,
+
+        i.expiration_date
+    FROM inventory i
+    INNER JOIN (
+        SELECT product_id, branch_id, 
+               MIN(COALESCE(expiration_date, '9999-12-31')) AS nearest_exp
+        FROM inventory
+        GROUP BY product_id, branch_id
+    ) sub ON i.product_id = sub.product_id 
+         AND i.branch_id = sub.branch_id 
+         AND COALESCE(i.expiration_date, '9999-12-31') = sub.nearest_exp
+    INNER JOIN products p ON i.product_id = p.product_id
+    INNER JOIN branches b ON i.branch_id = b.branch_id
+    LEFT JOIN brands br ON p.brand_id = br.brand_id
+    LEFT JOIN categories c ON p.category_id = c.category_id
+    WHERE p.category_id = ?
+    ORDER BY p.created_at DESC
+    LIMIT 8
+";
 
     $stmt = $conn->prepare($recommendedQuery);
     $stmt->bind_param("i", $lastCategory);
     $stmt->execute();
     $recommendedResult = $stmt->get_result();
 } else {
-    $recommendedQuery = "
-        SELECT 
-            p.product_id,
-            p.name,
-            p.description,
-            p.price,
-            p.image,
-            p.brand_id,
-            p.category_id,
-            p.unit_type,
-            p.qty_per_unit,
-            c.name AS category_name,
-            br.name AS brand_name,
-            br.logo AS brand_logo,
-            b.branch_id,
-            b.name AS branch_name,
-            i.quantity AS stock_quantity,
-            i.expiration_date
-        FROM inventory i
-        INNER JOIN (
-            SELECT product_id, branch_id, 
-                   MIN(COALESCE(expiration_date, '9999-12-31')) AS nearest_exp
-            FROM inventory
-            WHERE quantity > 0
-            GROUP BY product_id, branch_id
-        ) sub ON i.product_id = sub.product_id 
-             AND i.branch_id = sub.branch_id 
-             AND COALESCE(i.expiration_date, '9999-12-31') = sub.nearest_exp
-        INNER JOIN products p ON i.product_id = p.product_id
-        INNER JOIN branches b ON i.branch_id = b.branch_id
-        LEFT JOIN brands br ON p.brand_id = br.brand_id
-        LEFT JOIN categories c ON p.category_id = c.category_id
-        ORDER BY RAND()
-        LIMIT 12
-    ";
+ $recommendedQuery = "
+    SELECT 
+        p.product_id,
+        p.name,
+        p.description,
+        p.price,
+        p.image,
+        p.brand_id,
+        p.category_id,
+        p.unit_type,
+        p.qty_per_unit,
+        c.name AS category_name,
+        br.name AS brand_name,
+        br.logo AS brand_logo,
+        b.branch_id,
+        b.name AS branch_name,
+
+        -- AVAILABLE STOCK (never negative)
+        GREATEST(i.quantity - i.quantity_reserved, 0) AS stock_quantity,
+
+        i.expiration_date
+    FROM inventory i    
+    INNER JOIN (
+        SELECT product_id, branch_id, 
+               MIN(COALESCE(expiration_date, '9999-12-31')) AS nearest_exp
+        FROM inventory
+        WHERE quantity > 0
+        GROUP BY product_id, branch_id
+    ) sub ON i.product_id = sub.product_id 
+         AND i.branch_id = sub.branch_id 
+         AND COALESCE(i.expiration_date, '9999-12-31') = sub.nearest_exp
+    INNER JOIN products p ON i.product_id = p.product_id
+    INNER JOIN branches b ON i.branch_id = b.branch_id
+    LEFT JOIN brands br ON p.brand_id = br.brand_id 
+    LEFT JOIN categories c ON p.category_id = c.category_id
+    ORDER BY RAND()
+    LIMIT 12
+";
     $recommendedResult = mysqli_query($conn, $recommendedQuery);
 }
-
 $bestSellerQuery = "
   SELECT 
     p.product_id,
@@ -268,14 +273,20 @@ $bestSellerQuery = "
     b.branch_id,
     b.name AS branch_name,
     SUM(oi.quantity) AS total_sold,
-    COALESCE(i.quantity, 0) AS stock_quantity
+
+    -- AVAILABLE STOCK (never negative)
+    COALESCE(i.stock_quantity, 0) AS stock_quantity
+
   FROM order_items oi
   INNER JOIN products p ON oi.product_id = p.product_id
   LEFT JOIN categories c ON p.category_id = c.category_id
   LEFT JOIN brands br ON p.brand_id = br.brand_id
 
   LEFT JOIN (
-      SELECT product_id, branch_id, SUM(quantity) AS quantity
+      SELECT 
+          product_id, 
+          branch_id, 
+          SUM(GREATEST(quantity - quantity_reserved, 0)) AS stock_quantity
       FROM inventory
       GROUP BY product_id, branch_id
   ) i ON i.product_id = p.product_id
@@ -304,21 +315,28 @@ $newArrivalQuery = "
     br.name AS brand_name,
     b.branch_id,
     b.name AS branch_name,
-    COALESCE(i.quantity, 0) AS stock_quantity
+
+    -- AVAILABLE STOCK (never negative)
+    COALESCE(i.stock_quantity, 0) AS stock_quantity
+
   FROM products p
   LEFT JOIN categories c ON p.category_id = c.category_id
   LEFT JOIN brands br ON p.brand_id = br.brand_id
+
   LEFT JOIN (
-      SELECT product_id, branch_id, SUM(quantity) AS quantity
+      SELECT 
+          product_id, 
+          branch_id, 
+          SUM(GREATEST(quantity - quantity_reserved, 0)) AS stock_quantity
       FROM inventory
       GROUP BY product_id, branch_id
   ) i ON i.product_id = p.product_id
+
   LEFT JOIN branches b ON b.branch_id = i.branch_id
-  WHERE COALESCE(i.quantity, 0) > 0   -- ✅ Only show products with stock
+
   ORDER BY p.created_at DESC
   LIMIT 20
 ";
-
 $newArrivalResult = mysqli_query($conn, $newArrivalQuery);
 
 
@@ -535,7 +553,15 @@ $searchTerm       = $searchTerm ?? '';
     </div>
     <button type="submit" class="w-full bg-olive-700 text-white py-2 rounded-md hover:bg-olive-800 transition">
     Sign In
-</button>
+</button> 
+
+<p class="text-xs text-gray-500 mt-2">
+    By logging in, you agree to our 
+    <button onclick="openPrivacyModal()" class="text-emerald-600 underline">
+      Privacy Policy
+    </button>
+</p>
+
 </form>
 
                     <div class="mt-4 text-center text-sm text-gray-600">
@@ -544,86 +570,157 @@ $searchTerm       = $searchTerm ?? '';
                     
                 </div>
                 
-                <!-- Sign Up Form - Initially Hidden -->
-                <div id="signUpForm" class="p-8 hidden">
-                    <h3 class="text-2xl font-bold text-gray-800 mb-6">Create Your Account</h3>
-                    <form id="registerForm" action="register_customer.php" method="POST" class="space-y-4">
-    <div class="grid grid-cols-2 gap-4">
-        <div>
-            <label for="firstName" class="block text-gray-700 text-sm font-medium mb-2">First Name</label>
-            <input type="text" name="first_name" id="firstName" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+<!-- Sign Up Form - Initially Hidden --> 
+<div id="signUpForm" class="p-8 hidden overflow-y-auto max-h-[90vh]">
+
+    <h3 class="text-2xl font-bold text-gray-800 mb-6">Create Your Account</h3>
+    <form id="registerForm" action="register_customer.php" method="POST" class="space-y-4">
+
+        <!-- Name Fields -->
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label for="firstName" class="block text-gray-700 text-sm font-medium mb-2">First Name</label>
+                <input type="text" name="first_name" id="firstName" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+            </div>
+            <div>
+                <label for="lastName" class="block text-gray-700 text-sm font-medium mb-2">Last Name</label>
+                <input type="text" name="last_name" id="lastName" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+            </div>
         </div>
-        <div>
-            <label for="lastName" class="block text-gray-700 text-sm font-medium mb-2">Last Name</label>
-            <input type="text" name="last_name" id="lastName" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+
+        <!-- Date of Birth + Address Fields -->
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+                <label for="dateBirth" class="block text-gray-700 text-sm font-medium mb-2">Date of Birth</label>
+                <input type="date" name="date_birth" id="dateBirth" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+            </div>
+
+            <div>
+                <label for="addressLine1" class="block text-gray-700 text-sm font-medium mb-2">Address Line 1</label>
+                <input type="text" name="address_line1" id="addressLine1" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+            </div>
         </div>
-    </div>
 
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+                <label for="addressLine2" class="block text-gray-700 text-sm font-medium mb-2">Address Line 2</label>
+                <input type="text" name="address_line2" id="addressLine2" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
 
-   
+            <div>
+                <label for="city" class="block text-gray-700 text-sm font-medium mb-2">City</label>
+                <input type="text" name="city" id="city" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+            </div>
+        </div>
 
-    <div>
-        <label for="dateBirth" class="block text-gray-700 text-sm font-medium mb-2">Date of Birth</label>
-        <input type="date" name="date_birth" id="dateBirth" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
-    </div>
-<div>
-    <label for="registerEmail" class="block text-gray-700 text-sm font-medium mb-2">Email</label>
-    <input type="email" name="email" id="registerEmail" 
-        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" 
-        required>
-    <!-- message will appear here -->
-    <p id="emailMessage" class="text-sm mt-1"></p>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+                <label for="province" class="block text-gray-700 text-sm font-medium mb-2">Province</label>
+                <input type="text" name="province" id="province" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+            </div>
+
+            <div>
+                <label for="postalCode" class="block text-gray-700 text-sm font-medium mb-2">Postal Code</label>
+                <input type="text" name="postal_code" id="postalCode" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+            </div>
+        </div>
+
+        <!-- Phone Number -->
+        <div>
+            <label for="phoneNumber" class="block text-gray-700 text-sm font-medium mb-2">Phone Number</label>
+            <input type="text" name="phone_number" id="phoneNumber" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+        </div>
+
+        <!-- Email -->
+        <div>
+            <label for="registerEmail" class="block text-gray-700 text-sm font-medium mb-2">Email</label>
+            <input type="email" name="email" id="registerEmail" 
+                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" 
+                required>
+            <p id="emailMessage" class="text-sm mt-1"></p>
+        </div>
+
+        <!-- Password Fields -->
+        <div>
+            <label for="registerPassword" class="block text-gray-700 text-sm font-medium mb-2">Password</label>
+            <input type="password" name="password" id="registerPassword" minlength="8" maxlength="20" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+            <p class="text-xs text-gray-500 mt-1">Password must be at least 8 characters long.</p>
+        </div>
+
+        <div>
+            <label for="confirmPassword" class="block text-gray-700 text-sm font-medium mb-2">Confirm Password</label>
+            <input type="password" id="confirmPassword" name="confirm_password" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+            <p id="passwordError" class="text-xs text-red-500 mt-1 hidden">Passwords do not match.</p>
+        </div>
+         
+        <!-- Data Privacy Agreement -->
+<div class="flex items-start space-x-2">
+    <input 
+        type="checkbox" 
+        id="agreeTerms" 
+        class="mt-1"
+        required
+    >
+    <label for="agreeTerms" class="text-sm text-gray-700">
+        I agree to the 
+        <button type="button" class="text-emerald-600 underline hover:no-underline"
+            onclick="openPrivacyModal()">
+            Terms and Conditions & Data Privacy Policy
+        </button>.
+    </label>
 </div>
 
 
- <div>
-  <label for="registerPassword" class="block text-gray-700 text-sm font-medium mb-2">
-    Password
-  </label>
-  <input 
-    type="password" 
-    name="password" 
-    id="registerPassword" 
-    minlength="8" 
-    maxlength="20" 
-    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" 
-    required
-  >
-  <p class="text-xs text-gray-500 mt-1">Password must be atleast 8 characters long.</p>
-</div>
-
-<div>
-  <label for="confirmPassword" class="block text-gray-700 text-sm font-medium mb-2">
-    Confirm Password
-  </label>
-  <input 
-    type="password" 
-    id="confirmPassword" 
-    name="confirm_password"
-    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500" 
-    required
-  >
-  <p id="passwordError" class="text-xs text-red-500 mt-1 hidden">
-    Passwords do not match.
-  </p>
-</div>
-
-<button id="createAccountBtn" type="submit" 
-    class="w-full bg-olive-700 text-white py-2 rounded-md hover:bg-olive-800 transition">
+        <button id="createAccountBtn" type="submit" 
+    class="w-full bg-olive-700 text-white py-2 rounded-md hover:bg-olive-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
+    disabled>
     Create Account
 </button>
 
-</form>
+    </form>
 
-                    <div class="mt-4 text-center text-sm text-gray-600">
-                        Already have an account? <button id="switchToSignIn" class="text-emerald-600 hover:underline">Sign in</button>
-                    </div>
-                </div>
+    <div class="mt-4 text-center text-sm text-gray-600">
+        Already have an account? <button id="switchToSignIn" class="text-emerald-600 hover:underline">Sign in</button>
+    </div>
+</div>
+
             </div>
         </div>
     </div>
 
+<!-- Privacy Modal -->
+<div id="privacyModal" class="fixed inset-0 bg-black bg-opacity-40 hidden flex items-center justify-center z-50">
+    <div class="bg-white rounded-lg p-6 w-96 max-h-[80vh] overflow-y-auto">
+        <h2 class="text-xl font-bold mb-3">Terms & Privacy Policy</h2>
+        <p class="text-sm text-gray-600 mb-4">
+            We collect, store, and process your personal information solely for providing
+            services, processing orders, managing customer accounts, and improving user experience.
+            Your information will not be sold or shared with third parties without your consent,
+            except when required by law.
+        </p>
+
+        <p class="text-sm text-gray-600 mb-4">
+            By creating an account, you consent to the collection, use, and processing of your
+            personal information in accordance with this policy.
+        </p>
+
+        <button onclick="closePrivacyModal()" 
+            class="mt-3 px-4 py-2 bg-emerald-600 text-white rounded hover:bg-emerald-700">
+            Close
+        </button>
+    </div>
+</div>
+
+
+
     <script>
+
+      const checkbox = document.getElementById("agreeTerms");
+    const submitBtn = document.getElementById("createAccountBtn");
+
+    checkbox.addEventListener("change", function () {
+        submitBtn.disabled = !this.checked;
+    });
         
         // Authentication Modal Logic
         document.addEventListener('DOMContentLoaded', function() {
@@ -733,6 +830,14 @@ document.addEventListener("DOMContentLoaded", function() {
 document.querySelector(".burger-btn").addEventListener("click", () => {
     document.querySelector(".mobile-auth-menu").classList.toggle("hidden");
 });
+
+
+function openPrivacyModal() {
+    document.getElementById("privacyModal").classList.remove("hidden");
+}
+function closePrivacyModal() {
+    document.getElementById("privacyModal").classList.add("hidden");
+}
     </script>
 </body>
 </html>

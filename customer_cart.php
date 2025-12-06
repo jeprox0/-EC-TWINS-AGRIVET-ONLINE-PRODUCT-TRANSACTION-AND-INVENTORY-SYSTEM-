@@ -35,6 +35,20 @@ $stmt2->bind_param("i", $customer_id);
 $stmt2->execute();
 $defaultAddress = $stmt2->get_result()->fetch_assoc();
 
+// FETCH ALL ADDRESSES
+$allAddrQuery = "
+SELECT ca.*, c.first_name, c.last_name
+FROM customer_address ca
+INNER JOIN customers c ON ca.customer_id = c.customer_id
+WHERE ca.customer_id = ?
+ORDER BY ca.is_default DESC, ca.address_id DESC
+";
+$stmt3 = $conn->prepare($allAddrQuery);
+$stmt3->bind_param("i", $customer_id);
+$stmt3->execute();
+$allAddresses = $stmt3->get_result();
+
+
 
 // 1) Fetch all product IDs, category IDs, and brand IDs from the customer's cart
 $cartItemsQuery = "
@@ -68,36 +82,47 @@ if (!empty($categoryIds) || !empty($brandIds)) {
     $brandPlaceholders = implode(',', array_fill(0, count($brandIds), '?'));
 
     // Related Products Query
-    $relatedQuery = "
+ $relatedQuery = "
+  SELECT 
+    p.product_id,
+    p.name,
+    p.description,
+    p.price,
+    p.image,
+    p.unit_type,
+    p.qty_per_unit,
+    c.name AS category_name,
+    br.name AS brand_name,
+    b.branch_id,
+    b.name AS branch_name,
+
+    -- Available stock
+    COALESCE(i.stock_quantity, 0) AS stock_quantity
+
+  FROM products p
+  LEFT JOIN categories c ON p.category_id = c.category_id
+  LEFT JOIN brands br ON p.brand_id = br.brand_id
+
+  LEFT JOIN (
       SELECT 
-        p.product_id,
-        p.name,
-        p.description,
-        p.price,
-        p.image,
-        p.unit_type,
-        p.qty_per_unit,
-        c.name AS category_name,
-        br.name AS brand_name,
-        b.branch_id,
-        b.name AS branch_name,
-        COALESCE(i.quantity, 0) AS stock_quantity
-      FROM products p
-      LEFT JOIN categories c ON p.category_id = c.category_id
-      LEFT JOIN brands br ON p.brand_id = br.brand_id
-      LEFT JOIN (
-          SELECT product_id, branch_id, SUM(quantity) AS quantity
-          FROM inventory
-          GROUP BY product_id, branch_id
-      ) i ON i.product_id = p.product_id
-      LEFT JOIN branches b ON b.branch_id = i.branch_id
-      WHERE (p.category_id IN ($categoryPlaceholders) OR p.brand_id IN ($brandPlaceholders))
-        AND p.product_id NOT IN (
-            SELECT product_id FROM cart WHERE customer_id = ?
-        )
-      ORDER BY p.created_at DESC
-      LIMIT 20
-    ";
+          product_id, 
+          branch_id, 
+          SUM(GREATEST(quantity - quantity_reserved, 0)) AS stock_quantity
+      FROM inventory
+      GROUP BY product_id, branch_id
+  ) i ON i.product_id = p.product_id
+
+  LEFT JOIN branches b ON b.branch_id = i.branch_id
+
+  WHERE (p.category_id IN ($categoryPlaceholders) OR p.brand_id IN ($brandPlaceholders))
+    AND p.product_id NOT IN (
+        SELECT product_id FROM cart WHERE customer_id = ?
+    )
+
+  ORDER BY p.created_at DESC
+  LIMIT 20
+";
+
 
     $types = str_repeat('i', count($categoryIds)) . str_repeat('i', count($brandIds)) . 'i';
     $stmtRelated = $conn->prepare($relatedQuery);
@@ -188,12 +213,14 @@ if (!empty($categoryIds) || !empty($brandIds)) {
 
                                     <span class="quantity text-lg font-semibold"><?= $item['quantity'] ?></span>
 
-                                    <button class="increase-qty bg-gray-200 px-3 py-1 rounded text-lg"
-                                            data-cart-id="<?= $item['cart_id'] ?>">+</button>
+                                        <button class="increase-qty bg-gray-200 px-3 py-1 rounded text-lg"
+                                                data-cart-id="<?= $item['cart_id'] ?>">+</button>
 
                                     <button class="remove-btn text-red-500 text-xl ml-3"
                                             data-id="<?= $item['cart_id'] ?>">🗑</button>
                                 </div>
+                                <!-- Stock remaining -->
+<p class="text-sm text-gray-500 stock-left">Stock left: …</p>
                             </div>
                         </div>
 
@@ -222,27 +249,33 @@ if (!empty($categoryIds) || !empty($brandIds)) {
 <div class="md:col-span-4 bg-white rounded-xl shadow p-8 text-[17px] sticky top-24 h-max">
     <h2 class="text-2xl font-bold mb-6">Order Summary</h2>
 
-    <?php if ($defaultAddress): ?>
-        <p class="text-gray-900 font-bold text-[18px]">
-            <?= $defaultAddress['first_name'] ?> <?= $defaultAddress['last_name'] ?>
-        </p>
-       <p class="text-gray-700 text-[16px]">
-    <?= $defaultAddress['address_line1'] ?>,
-    <?= $defaultAddress['city'] ?>,
-    <?= $defaultAddress['province'] ?>
-</p>
+<?php if ($defaultAddress): ?>
+<div id="addressDiv" 
+     class="border-2 border-gray-300 rounded-xl p-4 bg-white cursor-pointer hover:border-gray-500 hover:shadow-lg transition relative"
+     onclick="openAddressModal()">
 
-<p class="text-gray-700 text-[16px]">
-    <?= $defaultAddress['postal_code'] ?>
-</p>
+    <!-- Click indicator -->
+    <span class="absolute top-2 right-3 text-gray-400 text-sm">Change</span>
 
-        <p class="text-gray-500 text-[15px] mt-1">📞 <?= $defaultAddress['phone_number'] ?></p>
-    <?php else: ?>
-        <p class="text-red-600 text-sm">
-            ⚠ No default address set.
-            <a href="customer_address.php" class="underline text-blue-600">Add one</a>
-        </p>
-    <?php endif; ?>
+    <p class="text-gray-900 font-bold text-[18px]">
+        <?= $defaultAddress['first_name'] ?> <?= $defaultAddress['last_name'] ?>
+    </p>
+    <p class="text-gray-700 text-[16px] mt-1">
+        <?= $defaultAddress['address_line1'] ?>, <?= $defaultAddress['city'] ?>, <?= $defaultAddress['province'] ?>
+    </p>
+    <p class="text-gray-700 text-[16px] mt-1">
+        <?= $defaultAddress['postal_code'] ?>
+    </p>
+    <p class="text-gray-500 text-[15px] mt-1">📞 <?= $defaultAddress['phone_number'] ?></p>
+</div>
+<?php else: ?>
+<p class="text-red-600 text-sm">
+    ⚠ No default address set.
+    <a href="customer_address.php" class="underline text-blue-600">Add one</a>
+</p>
+<?php endif; ?>
+
+
 
     <!-- Payment Method -->
     <div class="mt-5">
@@ -274,6 +307,25 @@ if (!empty($categoryIds) || !empty($brandIds)) {
 </div>
 
 </div>
+
+<!-- Address Selection Modal (Bottom Right) -->
+<div id="addressModal" 
+     class="fixed bottom-4 right-4 bg-white rounded-xl p-6 w-96 shadow-lg border border-gray-200 hidden z-50 transform translate-y-10 opacity-0 transition-all duration-300">
+    <h3 class="text-xl font-bold mb-4">Choose Address</h3>
+    <ul class="max-h-64 overflow-y-auto">
+        <?php while ($addr = $allAddresses->fetch_assoc()): ?>
+        <li class="border p-3 rounded mb-2 hover:bg-gray-100 cursor-pointer transition" 
+            onclick="selectAddress(<?= $addr['address_id'] ?>)">
+            <p class="font-bold"><?= $addr['first_name'] ?> <?= $addr['last_name'] ?></p>
+            <p><?= $addr['address_line1'] ?>, <?= $addr['city'] ?>, <?= $addr['province'] ?></p>
+            <p><?= $addr['postal_code'] ?> | 📞 <?= $addr['phone_number'] ?></p>
+        </li>
+        <?php endwhile; ?>
+    </ul>
+    <button onclick="closeAddressModal()" class="mt-4 px-4 py-2 bg-gray-300 rounded hover:bg-gray-400 transition">Cancel</button>
+</div>
+
+
 
 <section class="relative">
   <div class="container mx-auto px-4 py-10">
@@ -396,6 +448,33 @@ if (!empty($categoryIds) || !empty($brandIds)) {
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script>
+
+
+    function openAddressModal() {
+    document.getElementById('addressModal').classList.remove('hidden');
+}
+
+function closeAddressModal() {
+    document.getElementById('addressModal').classList.add('hidden');
+}
+
+function selectAddress(addressId) {
+    // Optional: send AJAX request to set temporary address for this order
+    fetch('set_temp_address.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'address_id=' + addressId
+    }).then(res => res.json())
+    .then(data => {
+        if(data.success){
+            // Update address div content without page reload
+            document.getElementById('addressDiv').innerHTML = data.html;
+            closeAddressModal();
+        } else {
+            alert('Failed to select address');
+        }
+    });
+}
 document.addEventListener('DOMContentLoaded', () => {
 
     // ======================================================
@@ -440,26 +519,62 @@ document.addEventListener('DOMContentLoaded', () => {
     // ======================================================
     // 2) INCREASE / DECREASE QUANTITY
     // ======================================================
-    document.querySelectorAll('.increase-qty, .decrease-qty').forEach(btn => {
-        btn.addEventListener('click', function () {
-            const cartId = this.dataset.cartId;
-            const action = this.classList.contains('increase-qty') ? 'increase' : 'decrease';
+ document.querySelectorAll('.increase-qty, .decrease-qty').forEach(btn => {
+    btn.addEventListener('click', function () {
+        const cartId = this.dataset.cartId;
+        const action = this.classList.contains('increase-qty') ? 'increase' : 'decrease';
+        const parent = this.closest('.cart-item');
 
-            fetch('update_cart.php', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                body: `cart_id=${cartId}&action=${action}`
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.error) return alert(data.error);
+        const qtySpan = parent.querySelector('.quantity');
+        const incBtn = parent.querySelector('.increase-qty');
+        const stockLabel = parent.querySelector('.stock-left');
 
-                const qtySpan = this.parentElement.querySelector('.quantity');
-                qtySpan.textContent = data.quantity;
-                updateTotals();
-            });
+        fetch('update_cart.php', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: `cart_id=${cartId}&action=${action}`
+        })
+        .then(res => res.json())
+        .then(data => {
+
+            // If hit stock limit
+            if (data.error) {
+                alert(data.error);
+                incBtn.disabled = true;
+                return;
+            }
+
+            // Update quantity
+            qtySpan.textContent = data.quantity;
+
+            // Show remaining stock
+            const remaining = data.available_stock - data.quantity;
+            stockLabel.textContent = `Stock left: ${remaining}`;
+
+            // Disable + when reaching limit
+            if (data.quantity >= data.available_stock) {
+                incBtn.disabled = true;
+            } else {
+                incBtn.disabled = false;
+            }
+
+            // Update totals
+            updateTotals();
         });
     });
+});
+
+document.querySelectorAll('.cart-item').forEach(item => {
+    const qtySpan = item.querySelector('.quantity');
+    const incBtn = item.querySelector('.increase-qty');
+    const stockLabel = item.querySelector('.stock-left');
+
+    // Optional: you can fetch available_stock via AJAX here
+    // For simplicity, just show placeholder
+    stockLabel.textContent = "Stock left: …";
+    incBtn.disabled = false;
+});
+
 
     // ======================================================
     // 3) REMOVE SINGLE ITEM
@@ -727,6 +842,24 @@ document.addEventListener('DOMContentLoaded', () => {
     prevBtn.addEventListener('click', updateButtons);
     nextBtn.addEventListener('click', updateButtons);
 });
+
+
+function openAddressModal() {
+    const modal = document.getElementById('addressModal');
+    modal.classList.remove('hidden');
+    setTimeout(() => {
+        modal.classList.remove('translate-y-10', 'opacity-0');
+    }, 10); // small timeout to trigger transition
+}
+
+function closeAddressModal() {
+    const modal = document.getElementById('addressModal');
+    modal.classList.add('translate-y-10', 'opacity-0');
+    setTimeout(() => {
+        modal.classList.add('hidden');
+    }, 300); // match transition duration
+}
+
 </script>
 
 </body>

@@ -27,18 +27,23 @@ if ($anyResult->num_rows === 0) {
     exit;
 }
 
-// ✅ 2. Get default address
-$addressQuery = "SELECT address_id FROM customer_address WHERE customer_id = ? AND is_default = 1 LIMIT 1";
-$stmtAddr = $conn->prepare($addressQuery);
-$stmtAddr->bind_param("i", $customer_id);
-$stmtAddr->execute();
-$addrResult = $stmtAddr->get_result();
+// ✅ 2. Use temporary address if exists in session, otherwise fallback to default
+if (isset($_SESSION['temp_address']) && isset($_SESSION['temp_address']['address_id'])) {
+    $address_id = intval($_SESSION['temp_address']['address_id']);
+} else {
+    $addressQuery = "SELECT address_id FROM customer_address WHERE customer_id = ? AND is_default = 1 LIMIT 1";
+    $stmtAddr = $conn->prepare($addressQuery);
+    $stmtAddr->bind_param("i", $customer_id);
+    $stmtAddr->execute();
+    $addrResult = $stmtAddr->get_result();
 
-if ($addrResult->num_rows === 0) {
-    echo json_encode(['success' => false, 'message' => 'No default address found. Please select one.']);
-    exit;
+    if ($addrResult->num_rows === 0) {
+        echo json_encode(['success' => false, 'message' => 'No default address found. Please select one.']);
+        exit;
+    }
+    $address_id = $addrResult->fetch_assoc()['address_id'];
 }
-$address_id = $addrResult->fetch_assoc()['address_id'];
+ 
 
 $conn->begin_transaction();
 
