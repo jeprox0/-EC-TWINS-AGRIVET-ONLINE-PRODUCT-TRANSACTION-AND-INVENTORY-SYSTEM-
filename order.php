@@ -208,14 +208,18 @@ $result = mysqli_query($conn, $query);
     </button>
 
 
-    <button type="button" 
-        class="btn btn-success btn-sm deliverBtn <?= $row['order_status'] === 'Cancelled' ? 'disabled' : '' ?>"
-        data-order-id="<?= $row['order_id'] ?>"
-        data-order-status="<?= $row['order_status'] ?>"
-        data-branch-id="<?= $row['branch_id'] ?>"
-        <?= $row['order_status'] === 'Cancelled' ? 'disabled' : '' ?>>
-        Deliver
-    </button>
+  <?php
+$disabled = ($row['order_status'] === 'Cancelled' || $row['order_status'] === 'Shipped');
+?>
+<button type="button" 
+    class="btn btn-success btn-sm deliverBtn <?= $disabled ? 'disabled' : '' ?>"
+    data-order-id="<?= $row['order_id'] ?>"
+    data-order-status="<?= $row['order_status'] ?>"
+    data-branch-id="<?= $row['branch_id'] ?>"
+    <?= $disabled ? 'disabled' : '' ?>>
+    Deliver
+</button>
+
 
     <a href="delete_order.php?order_id=<?= $row['order_id'] ?>" 
        class="btn btn-danger btn-sm" 

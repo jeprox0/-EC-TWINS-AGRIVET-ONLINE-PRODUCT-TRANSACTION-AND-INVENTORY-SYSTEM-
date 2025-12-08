@@ -137,7 +137,7 @@
                 <li class="nav-item">
   <a href="/eltwins_agrivet/web/rider/rider.php" class="nav-link">
     <i class="nav-icon fas fa-motorcycle"></i>
-    <p>Couriers</p>
+    <p>Riders</p>
   </a>
 </li>
                   <?php 

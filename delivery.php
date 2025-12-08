@@ -26,7 +26,13 @@ $query = "
         d.rider_id,
         r.first_name,
         r.last_name,
-        d.status,
+        r.username,
+        r.phone,
+        r.password,
+        r.branch_id,
+        r.status AS rider_status,
+        d.status AS delivery_status,
+        d.proof_of_delivery,
         d.delivered_at,
         d.created_at,
         d.updated_at,
@@ -39,7 +45,6 @@ $query = "
     LEFT JOIN customer_address a ON o.address_id = a.address_id
     ORDER BY d.created_at DESC
 ";
-
 
 
 $result = mysqli_query($conn, $query);
@@ -91,84 +96,82 @@ if (!$result) {
         <div class="card">
           <div class="card-body">
 
-            <table id="user-table" class="table table-bordered table-striped">
-              <thead class="thead-dark">
-                <tr>
-                  <th>Order ID</th>
-                  <th>Rider</th>
-                  <th>Address</th>
-                  <th>Status</th>
-                  <th>Shipped At</th>
-                  <th>Delivered At</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php if ($result && mysqli_num_rows($result) > 0): ?>
-                  <?php while ($row = mysqli_fetch_assoc($result)): ?>
-                    <tr>
-                      <td><?= htmlspecialchars($row['order_id']) ?></td>
-                      <td>
-                        <?= !empty($row['rider_id']) 
-                            ? htmlspecialchars($row['first_name'] . ' ' . $row['last_name']) 
-                            : '' ?>
-                      </td>
-                      <td>
-                        <?= htmlspecialchars($row['address_line1'] ?? '') ?>
-                        <?= !empty($row['city']) ? ', ' . htmlspecialchars($row['city']) : '' ?>
-                      </td>
-                      <td>
-                        <?php
-                        $status = $row['status'];
-                        $badgeClass = match ($status) {
-                            'Shipped'   => 'badge bg-primary',
-                            'Delivered' => 'badge bg-success',
-                            default     => 'badge bg-secondary'
-                        };
-                        ?>
-                        <span class="<?= $badgeClass ?>"><?= htmlspecialchars($status) ?></span>
-                      </td>
-                      <td>
-                        <?= !empty($row['created_at']) ? date('Y-m-d H:i', strtotime($row['created_at'])) : '-' ?>
-                      </td>
-                      <td>
-                        <?= !empty($row['delivered_at']) ? date('Y-m-d H:i', strtotime($row['delivered_at'])) : '-' ?>
-                      </td>
-                     <td>
-
-  <!-- Update Rider Button -->
-  <button type="button" 
-          class="btn btn-primary btn-sm updateDeliveryBtn mb-1"
-          data-delivery-id="<?= $row['delivery_id'] ?>"
-          data-order-id="<?= $row['order_id'] ?>"
-          data-rider-id="<?= $row['rider_id'] ?? '' ?>">
-    Update
-  </button>
-
-  <?php if ($row['status'] === 'Shipped'): ?>
-    <!-- Mark Delivered Button -->
-    <button type="button"
-            class="btn btn-success btn-sm deliverBtn"
-            data-order-id="<?= $row['order_id'] ?>"
-            data-rider-id="<?= $row['rider_id'] ?>"
-    >
-      Delivered
-    </button>
+ <table id="user-table" class="table table-bordered table-striped">
+  <thead class="thead-dark">
+    <tr>
+      <th>Order ID</th>
+      <th>Rider</th>
+      <th>Username</th>
+      <th>Address</th>
+      <th>Status</th>
+      <th>Shipped At</th>
+      <th>Delivered At</th>
+      <th>Proof of Delivery</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody>
+    <?php if ($result && mysqli_num_rows($result) > 0): ?>
+      <?php while ($row = mysqli_fetch_assoc($result)): ?>
+        <tr>
+          <td><?= htmlspecialchars($row['order_id']) ?></td>
+          <td>
+            <?= !empty($row['rider_id']) 
+                ? htmlspecialchars($row['first_name'] . ' ' . $row['last_name']) 
+                : '' ?>
+          </td>
+          <td><?= htmlspecialchars($row['username'] ?? '') ?></td>
+          <td>
+            <?= htmlspecialchars($row['address_line1'] ?? '') ?>
+            <?= !empty($row['city']) ? ', ' . htmlspecialchars($row['city']) : '' ?>
+          </td>
+          <td>
+            <?php
+            $status = $row['delivery_status'];
+            $badgeClass = match ($status) {
+                'Shipped'   => 'badge bg-primary',
+                'Delivered' => 'badge bg-success',
+                default     => 'badge bg-secondary'
+            };
+            ?>
+            <span class="<?= $badgeClass ?>"><?= htmlspecialchars($status) ?></span>
+          </td>
+          <td>
+            <?= !empty($row['created_at']) ? date('Y-m-d H:i', strtotime($row['created_at'])) : '-' ?>
+          </td>
+          <td>
+            <?= !empty($row['delivered_at']) ? date('Y-m-d H:i', strtotime($row['delivered_at'])) : '-' ?>
+          </td>
+          <td>
+  <?php if (!empty($row['proof_of_delivery'])): ?>
+    <a href="<?= htmlspecialchars('eltwins_agrivet/' . $row['proof_of_delivery']) ?>" target="_blank">
+      <img src="<?= htmlspecialchars('eltwins_agrivet/' . $row['proof_of_delivery']) ?>" 
+           alt="Proof of Delivery" 
+           style="width: 50px; height: 50px; object-fit: cover; border-radius: 5px;">
+    </a>
   <?php else: ?>
-    <button class="btn btn-secondary btn-sm" disabled>
-      Completed
-    </button>
+    -
   <?php endif; ?>
-
 </td>
 
-                    </tr>
-                  <?php endwhile; ?>
-                <?php else: ?>
-                  <tr><td colspan="7" class="text-center">No deliveries found.</td></tr>
-                <?php endif; ?>
-              </tbody>
-            </table>
+          <td>
+            <button type="button" 
+                    class="btn btn-primary btn-sm updateDeliveryBtn mb-1"
+                    data-delivery-id="<?= $row['delivery_id'] ?>"
+                    data-order-id="<?= $row['order_id'] ?>"
+                    data-rider-id="<?= $row['rider_id'] ?? '' ?>"
+                    <?= $row['delivery_status'] === 'Delivered' ? 'disabled' : '' ?>>
+              Update
+            </button>
+          </td>
+        </tr>
+      <?php endwhile; ?>
+    <?php else: ?>
+      <tr><td colspan="9" class="text-center">No deliveries found.</td></tr>
+    <?php endif; ?>
+  </tbody>
+</table>
+
 
             <!-- Update Delivery Modal -->
             <div class="modal fade" id="updateDeliveryModal" tabindex="-1" aria-hidden="true">

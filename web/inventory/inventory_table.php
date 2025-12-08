@@ -91,11 +91,7 @@ if (isset($_GET['highlight']) && $_GET['highlight'] === 'low') {
     <td><?= $row['expiration_date'] ? htmlspecialchars($row['expiration_date']) : 'N/A' ?></td>
     <td>
         <a href='update_inventory.php?inventory_id=<?= $row['inventory_id'] ?>' class='btn btn-primary btn-sm'>Update</a>
-        <a href="#" 
-   class="btn btn-danger btn-sm delete-inventory" 
-   data-id="<?= $row['inventory_id'] ?>">
-   Delete
-</a>
+        
 
     </td>
 </tr>

@@ -34,10 +34,11 @@ $quantity   = (int)$row['quantity'];
    2. Fetch available stock from inventory
 --------------------------------------------------- */
 $stockQuery = $conn->prepare("
-     SELECT SUM(quantity - quantity_reserved - quantity_sold) AS available_stock
+     SELECT SUM(quantity - quantity_reserved) AS available_stock
      FROM inventory
      WHERE product_id = ? AND branch_id = ?
 ");
+
 $stockQuery->bind_param("ii", $product_id, $branch_id);
 $stockQuery->execute();
 $stockResult = $stockQuery->get_result()->fetch_assoc();

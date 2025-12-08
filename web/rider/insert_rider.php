@@ -10,53 +10,69 @@ if (!isset($_SESSION['username']) || (isset($_SESSION['user_type']) && $_SESSION
 
 $success = "";
 $error = "";
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $first_name = trim($_POST['first_name']);
     $last_name  = trim($_POST['last_name']);
     $phone      = trim($_POST['phone']);
+    $username   = trim($_POST['username']); // use manual username
     $branch_id  = intval($_POST['branch_id']);
     $status     = $_POST['status'] ?? 'Active';
     $created_by = $_SESSION['user_id'] ?? null;
 
-    // Check if phone already exists
-    $check_stmt = $conn->prepare("SELECT * FROM riders WHERE phone = ?");
-    $check_stmt->bind_param("s", $phone);
+    // Default password
+    $defaultPassword = 'default123';
+    $hashedPassword  = password_hash($defaultPassword, PASSWORD_DEFAULT);
+
+    // Check if phone OR username already exists
+    $check_stmt = $conn->prepare("SELECT rider_id FROM riders WHERE phone = ? OR username = ?");
+    $check_stmt->bind_param("ss", $phone, $username);
     $check_stmt->execute();
     $check_result = $check_stmt->get_result();
 
     if ($check_result->num_rows > 0) {
         echo "<script>
-            alert('Phone number already exists.');
+            alert('Phone or username already exists.');
             window.location.href = 'rider.php';
         </script>";
         exit();
     }
 
     // Insert new rider
-   $stmt = $conn->prepare("
-    INSERT INTO riders (
-        first_name,
-        last_name,
-        phone,
-        branch_id,
-        status,
-        created_at
-    ) VALUES (?, ?, ?, ?, ?, NOW())
-");
+    $stmt = $conn->prepare("
+        INSERT INTO riders (
+            first_name,
+            last_name,
+            username,
+            phone,
+            password,
+            branch_id,
+            status,
+            created_at,
+            created_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?)
+    ");
 
-// Correct: only 5 variables
-$stmt->bind_param("sssis", $first_name, $last_name, $phone, $branch_id, $status);
+    $stmt->bind_param(
+        "sssssisi",
+        $first_name,
+        $last_name,
+        $username,
+        $phone,
+        $hashedPassword,
+        $branch_id,
+        $status,
+        $created_by
+    );
 
- if ($stmt->execute()) {
-    $_SESSION['success'] = "courier added successfully!";
-    header("Location: rider.php");
-    exit();
-} else {
-    $_SESSION['error'] = "Insert failed: " . $stmt->error;
-    header("Location: rider.php");
-    exit();
-}
+    if ($stmt->execute()) {
+        $_SESSION['success'] = "Rider added successfully! Username: $username | Password: default123";
+        header("Location: rider.php");
+        exit();
+    } else {
+        $_SESSION['error'] = "Insert failed: " . $stmt->error;
+        header("Location: rider.php");
+        exit();
+    }
 }
 
 // Load all riders
@@ -113,7 +129,7 @@ $result = mysqli_query($conn, $query);
                 <div class="card card-primary">
                  <div class="card-header text-white" 
      style="background: linear-gradient(135deg, #2c3e50, #34495e);">
-  <h3 class="card-title mb-0">Add Courier</h3>
+  <h3 class="card-title mb-0">Add Rider</h3>
 </div>
 
                   <!-- /.card-header -->
@@ -137,6 +153,12 @@ $result = mysqli_query($conn, $query);
       <label for="last_name">Last Name</label>
       <input type="text" name="last_name" class="form-control" id="last_name" required>
     </div>
+    <!-- Username -->
+<div class="form-group">
+  <label for="username">Username</label>
+  <input type="text" name="username" class="form-control" id="username" required>
+</div>
+
 
     <!-- Phone -->
     <div class="form-group">

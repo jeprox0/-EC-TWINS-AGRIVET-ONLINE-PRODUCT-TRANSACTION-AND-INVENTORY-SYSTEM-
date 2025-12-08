@@ -2,124 +2,69 @@
 session_start();
 include_once "..//connect.php";
 
+// If not logged in as rider, block access
+if (
+    !isset($_SESSION['user_type']) || 
+    $_SESSION['user_type'] !== 'rider'
+) {
+    // Optional message
+    $_SESSION['error'] = "Access denied. Rider login required.";
 
-
-// Fetch order counts by status (still show cancelled separately if needed)
-$orderStatusQuery = $conn->query("
-    SELECT order_status, COUNT(*) AS total 
-    FROM orders 
-    GROUP BY order_status
-");
-
-$statuses = ["To Ship" => 0, "Shipped" => 0, "Delivered" => 0, "Cancelled" => 0];
-while ($row = $orderStatusQuery->fetch_assoc()) {
-    $statuses[$row['order_status']] = $row['total'];
+    // Redirect to login or dashboard
+    header("Location: /eltwins_agrivet/index.php");
+    exit();
 }
 
-// Fetch Sales Summary, excluding cancelled orders
-$todaySales = $conn->query("
-    SELECT IFNULL(SUM(total_amount),0) AS total 
-    FROM orders 
-    WHERE DATE(created_at) = CURDATE()
-      AND order_status <> 'Cancelled'
-")->fetch_assoc()['total'];
+$rider_id = $_SESSION['rider_id'];
+ 
+// Total deliveries
+$total = $conn->query("SELECT COUNT(*) AS total FROM deliveries WHERE rider_id = $rider_id")
+               ->fetch_assoc()['total'];
 
-$weekSales = $conn->query("
-    SELECT IFNULL(SUM(total_amount),0) AS total 
-    FROM orders 
-    WHERE YEARWEEK(created_at) = YEARWEEK(CURDATE())
-      AND order_status <> 'Cancelled'
-")->fetch_assoc()['total'];
+// Shipped
+$shipped = $conn->query("SELECT COUNT(*) AS total FROM deliveries WHERE rider_id = $rider_id AND status='Shipped'")
+                ->fetch_assoc()['total'];
 
-$monthSales = $conn->query("
-    SELECT IFNULL(SUM(total_amount),0) AS total 
-    FROM orders 
-    WHERE MONTH(created_at) = MONTH(CURDATE()) 
-      AND YEAR(created_at) = YEAR(CURDATE())
-      AND order_status <> 'Cancelled'
-")->fetch_assoc()['total'];
+// Delivered
+$delivered = $conn->query("SELECT COUNT(*) AS total FROM deliveries WHERE rider_id = $rider_id AND status='Delivered'")
+                  ->fetch_assoc()['total'];
 
-// Low stock products (quantity < 10, but > 0)
-$lowStockQuery = $conn->query("
-    SELECT COUNT(*) AS total 
-    FROM inventory 
-    WHERE quantity < 10 AND quantity > 0
-");
-$lowStockCount = $lowStockQuery->fetch_assoc()['total'];
-
-// Out of stock products (quantity = 0)
-$outOfStockQuery = $conn->query("
-    SELECT COUNT(*) AS total 
-    FROM inventory 
-    WHERE quantity = 0
-");
-$outOfStockCount = $outOfStockQuery->fetch_assoc()['total'];
-
-
-// Latest Orders with products and quantities (excluding Cancelled)
-$latestOrdersQuery = $conn->query("
-    SELECT o.order_id, o.order_date, 
-           GROUP_CONCAT(CONCAT(p.name, ' (', oi.quantity, ')') SEPARATOR ', ') AS products
-    FROM orders o
-    LEFT JOIN order_items oi ON o.order_id = oi.order_id
-    LEFT JOIN products p ON oi.product_id = p.product_id
-    WHERE o.order_status <> 'Cancelled'
-    GROUP BY o.order_id
-    ORDER BY o.created_at DESC
-    LIMIT 5
-");
-
-
-
-// Recently Added Customers
-$recentCustomersQuery = $conn->query("
-    SELECT customer_id, first_name, last_name, created_at
-    FROM customers
+// Latest deliveries
+$latest = $conn->query("
+    SELECT *
+    FROM deliveries
+    WHERE rider_id = $rider_id
     ORDER BY created_at DESC
-    LIMIT 5
+    LIMIT 10
 ");
 
-// Recent Walk-in Orders with products and quantities
-$recentWalkinOrdersQuery = $conn->query("
-    SELECT o.order_id, o.order_date,
-           GROUP_CONCAT(CONCAT(p.name, ' (', oi.quantity, ')') SEPARATOR ', ') AS products
-    FROM orders o
-    LEFT JOIN order_items oi ON o.order_id = oi.order_id
-    LEFT JOIN products p ON oi.product_id = p.product_id
-    WHERE o.customer_id IS NULL
-    GROUP BY o.order_id
-    ORDER BY o.created_at DESC
-    LIMIT 5
-");
+// Delivered today
+$deliveredToday = $conn->query("
+    SELECT COUNT(*) AS total 
+    FROM deliveries 
+    WHERE rider_id = $rider_id 
+      AND status = 'Delivered' 
+      AND DATE(delivered_at) = CURDATE()
+")->fetch_assoc()['total'];
 
+// Delivered this week
+$deliveredWeek = $conn->query("
+    SELECT COUNT(*) AS total
+    FROM deliveries
+    WHERE rider_id = $rider_id
+      AND status = 'Delivered'
+      AND YEARWEEK(delivered_at, 1) = YEARWEEK(CURDATE(), 1)
+")->fetch_assoc()['total'];
 
-
-$days = 7; // Last 7 days for prediction
-
-// Fetch past 7 days sales
-$salesData = $conn->query("
-    SELECT DATE(order_date) as date, IFNULL(SUM(total_amount),0) as total
-    FROM orders
-    WHERE order_status <> 'Cancelled'
-      AND order_date >= DATE_SUB(CURDATE(), INTERVAL $days DAY)
-    GROUP BY DATE(order_date)
-    ORDER BY DATE(order_date) ASC
-");
-
-$dailySales = [];
-$total = 0;
-$count = 0;
-while ($row = $salesData->fetch_assoc()) {
-    $dailySales[$row['date']] = $row['total'];
-    $total += $row['total'];
-    $count++;
-}
-
-// Count total customers
-$result = $conn->query("SELECT COUNT(*) AS total_customers FROM customers");
-$row = $result->fetch_assoc();
-$totalCustomers = $row['total_customers'];
-
+// Delivered this month
+$deliveredMonth = $conn->query("
+    SELECT COUNT(*) AS total
+    FROM deliveries
+    WHERE rider_id = $rider_id
+      AND status = 'Delivered'
+      AND MONTH(delivered_at) = MONTH(CURDATE())
+      AND YEAR(delivered_at) = YEAR(CURDATE())
+")->fetch_assoc()['total'];
 
 ?>
 
@@ -144,123 +89,129 @@ $totalCustomers = $row['total_customers'];
         <div class="content">
             <div class="container-fluid">
 
-                <!-- ================== Sales Summary ================== -->
-                <div class="row mb-4">
-                    <div class="col-lg-4 col-12">
-                        <div class="small-box bg-success">
-                            <div class="inner">
-                                <h3>₱<?= number_format($todaySales, 2) ?></h3>
-                                <p>Today’s Sales</p>
-                            </div>
-                            <div class="icon"><i class="fas fa-calendar-day"></i></div>
-                        </div>
-                    </div>
+ <div class="row">
 
-                    <div class="col-lg-4 col-12">
-                        <div class="small-box bg-info">
-                            <div class="inner">
-                                <h3>₱<?= number_format($weekSales, 2) ?></h3>
-                                <p>This Week’s Sales</p>
-                            </div>
-                            <div class="icon"><i class="fas fa-calendar-week"></i></div>
-                        </div>
-                    </div>
-
-                    <div class="col-lg-4 col-12">
-                        <div class="small-box bg-primary">
-                            <div class="inner">
-                                <h3>₱<?= number_format($monthSales, 2) ?></h3>
-                                <p>This Month’s Sales</p>
-                            </div>
-                            <div class="icon"><i class="fas fa-calendar-alt"></i></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ================== Orders Overview ================== -->
-                <div class="row mb-4">
-                    <div class="col-lg-6 col-12">
-                        <div class="card">
-                            <div class="card-header bg-gradient-primary text-white">
-                                <h3 class="card-title"><i class="fas fa-chart-pie"></i> Orders by Status</h3>
-                            </div>
-                            <div class="card-body">
-                                <canvas id="ordersPieChart" style="height: 300px;"></canvas>
-                            </div>
-                        </div>
-                    </div>
-                   <div class="col-lg-4 col-12 mb-3">
-  <div class="card bg-light">
-    <div class="card-header bg-primary text-white">
-      <h5 class="card-title"><i class="fas fa-users"></i> Total Customers</h5>
+    <!-- Total Deliveries -->
+    <div class="col-lg-4 col-12">
+        <div class="small-box bg-primary">
+            <div class="inner">
+                <h3><?php echo $total; ?></h3>
+                <p>Total Deliveries</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-box"></i>
+            </div>
+        </div>
     </div>
-    <div class="card-body">
-      <h3><?= number_format($totalCustomers) ?></h3>
-      <small class="text-muted">Registered customers in the system</small>
+
+    <!-- Shipped -->
+    <div class="col-lg-4 col-12">
+        <div class="small-box bg-warning">
+            <div class="inner">
+                <h3><?php echo $shipped; ?></h3>
+                <p>Pending (Assigned)</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-truck-loading"></i>
+            </div>
+        </div>
     </div>
-  </div>
+
+    <!-- Delivered -->
+    <div class="col-lg-4 col-12">
+        <div class="small-box bg-success">
+            <div class="inner">
+                <h3><?php echo $delivered; ?></h3>
+                <p>Delivered</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-check-circle"></i>
+            </div>
+        </div>
+    </div>
+
+</div>
+<div class="row mt-4">
+
+    <!-- Delivered Today -->
+    <div class="col-lg-4 col-12">
+        <div class="small-box bg-info">
+            <div class="inner">
+                <h3><?= $deliveredToday ?></h3>
+                <p>Delivered Today</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-calendar-day"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delivered This Week -->
+    <div class="col-lg-4 col-12">
+        <div class="small-box bg-secondary">
+            <div class="inner">
+                <h3><?= $deliveredWeek ?></h3>
+                <p>Delivered This Week</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-calendar-week"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delivered This Month -->
+    <div class="col-lg-4 col-12">
+        <div class="small-box bg-purple">
+            <div class="inner">
+                <h3><?= $deliveredMonth ?></h3>
+                <p>Delivered This Month</p>
+            </div>
+            <div class="icon">
+                <i class="fas fa-calendar-alt"></i>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 
+<!-- Latest Deliveries Table -->
+<div class="card mt-4">
+    <div class="card-header">
+        <h5 class="mb-0">Recent</h5>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-striped mb-0">
+            <thead>
+                <tr>
+                    <th>Delivery ID</th>
+                    <th>Order ID</th>
+                    <th>Status</th>
+                    <th>Delivered At</th>
+                    <th>Created At</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php while ($d = $latest->fetch_assoc()): ?>
+                <tr>
+                    <td><?php echo $d['delivery_id']; ?></td>
+                    <td><?php echo $d['order_id']; ?></td>
+                    <td>
+                        <?php if ($d['status'] == "Shipped"): ?>
+                            <span class="badge bg-warning">Assigned</span>
+                        <?php else: ?>
+                            <span class="badge bg-success">Delivered</span>
+                        <?php endif; ?>
+                    </td>
+                    <td><?php echo $d['delivered_at'] ?: '-'; ?></td>
+                    <td><?php echo $d['created_at']; ?></td>
+                </tr>
+                <?php endwhile; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
 
-                </div>
-
-                <!-- ================== Recent Activity ================== -->
-                <div class="row">
-                    <div class="col-lg-4 col-12 mb-3">
-                        <div class="card">
-                            <div class="card-header bg-primary text-white">
-                                <h5 class="card-title">Latest Orders</h5>
-                            </div>
-                            <div class="card-body p-0">
-                                <ul class="list-group list-group-flush">
-                                    <?php while($order = $latestOrdersQuery->fetch_assoc()): ?>
-                                        <li class="list-group-item">
-                                            <strong>Products:</strong> <?= htmlspecialchars($order['products']) ?><br>
-                                            <small class="text-muted">Date: <?= date('M d, Y', strtotime($order['order_date'])) ?></small>
-                                        </li>
-                                    <?php endwhile; ?>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-lg-4 col-12 mb-3">
-                        <div class="card">
-                            <div class="card-header bg-success text-white">
-                                <h5 class="card-title">Recently Added Customers</h5>
-                            </div>
-                            <div class="card-body p-0">
-                                <ul class="list-group list-group-flush">
-                                    <?php while($customer = $recentCustomersQuery->fetch_assoc()): ?>
-                                        <li class="list-group-item">
-                                            <?= htmlspecialchars($customer['first_name'].' '.$customer['last_name']) ?> 
-                                            <small class="text-muted">(<?= date('M d, Y', strtotime($customer['created_at'])) ?>)</small>
-                                        </li>
-                                    <?php endwhile; ?>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-lg-4 col-12 mb-3">
-                        <div class="card">
-                            <div class="card-header bg-warning text-dark">
-                                <h5 class="card-title">Recent Walk-in Orders</h5>
-                            </div>
-                            <div class="card-body p-0">
-                                <ul class="list-group list-group-flush">
-                                    <?php while($walkin = $recentWalkinOrdersQuery->fetch_assoc()): ?>
-                                        <li class="list-group-item">
-                                            <strong>Products:</strong> <?= htmlspecialchars($walkin['products']) ?><br>
-                                            <small class="text-muted">Date: <?= date('M d, Y', strtotime($walkin['order_date'])) ?></small>
-                                        </li>
-                                    <?php endwhile; ?>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div> <!-- end Recent Activity -->
 
             </div>
         </div>

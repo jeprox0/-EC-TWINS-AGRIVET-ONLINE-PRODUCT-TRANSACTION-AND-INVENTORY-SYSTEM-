@@ -3,14 +3,21 @@ include_once "connect.php";
 session_start();
 
 if (isset($_SESSION['username'])) {
-  // If already logged in, redirect based on user type
-  if ($_SESSION['user_type'] === 'customer') {
-    header("Location: customer_dashboard.php");
-  } else {
+    if ($_SESSION['user_type'] === 'customer') {
+        header("Location: customer_dashboard.php");
+        exit();
+    }
+
+    if ($_SESSION['user_type'] === 'rider') {
+        header("Location: riders_UI/rider_dashboard.php");
+        exit();
+    }
+
+    // default for admins/system users
     header("Location: dashboard.php");
-  }
-  exit();
+    exit();
 }
+
 
 if (isset($_GET['login']) && $_GET['login'] === 'error') {
   echo "<script>alert('Login failed: Invalid username or password.');</script>";
@@ -66,6 +73,31 @@ if ($user_result && $user_result->num_rows === 1) {
       exit();
     }
   }
+
+  // THIRD: Try to log in as a rider
+$stmt = $conn->prepare("SELECT * FROM riders WHERE username = ?");
+$stmt->bind_param("s", $username);
+$stmt->execute();
+$rider_result = $stmt->get_result();
+
+if ($rider_result && $rider_result->num_rows === 1) {
+    $rider = $rider_result->fetch_assoc();
+
+    if (password_verify($password, $rider['password'])) {
+        $_SESSION["rider_id"] = $rider["rider_id"];
+        $_SESSION["username"] = $rider["username"];
+        $_SESSION["first_name"] = $rider["first_name"];
+        $_SESSION["last_name"] = $rider["last_name"];
+        $_SESSION["status"] = $rider["status"];
+        $_SESSION["branch_id"] = $rider["branch_id"];
+
+        $_SESSION["user_type"] = "rider";
+
+        header("Location: riders_UI/rider_dashboard.php");
+        exit();
+    }
+}
+
 
   // If login fails for both
   header("Location: index.php?login=error");

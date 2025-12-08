@@ -114,8 +114,40 @@ while ($row = $result->fetch_assoc()) {
 
 <!DOCTYPE html>
 <html lang="en">
+
+<style>
+  @media print {
+  body * {
+    visibility: hidden;
+  }
+  #print-area, #print-area * {
+    visibility: visible;
+  }
+  #print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+
+  /* Remove backgrounds for cleaner printing */
+  .card, .table, th, td {
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Optional: smaller font for table */
+  table {
+    font-size: 14px;
+  }
+}
+</style>
   <!-- Bootstrap Icons CDN -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+<title>
+
+Sales Report
+</title>
 
 <?php require_once('head.php'); ?>
 <body class="hold-transition sidebar-mini">
@@ -239,47 +271,64 @@ while ($row = $result->fetch_assoc()) {
       </div>
     </div>
   </div>
+<!-- 🏆 Top 5 Products -->
+<div class="col-md-3 mb-3">
+  <div class="card text-white bg-danger h-100 shadow-sm">
+    <div class="card-body">
+      <h5 class="card-title mb-3">Top 5 Products</h5>
 
-  <!-- 🏆 Top Product -->
-  <div class="col-md-3 mb-3">
-    <div class="card text-white bg-danger h-100 shadow-sm">
-      <div class="card-body">
-        <h5 class="card-title">Top Product</h5>
-        <?php
-        // ✅ Query for Top Product by Quantity
-        $topProductQuery = "
-            SELECT p.name, SUM(oi.quantity) AS total_sold
-            FROM order_items oi
-            JOIN orders o ON oi.order_id = o.order_id
-            JOIN products p ON oi.product_id = p.product_id
-            WHERE o.order_date BETWEEN ? AND ?
-              AND o.order_status NOT IN ('Cancelled', 'To Ship')
-            GROUP BY oi.product_id
-            ORDER BY total_sold DESC
-            LIMIT 1
-        ";
+      <?php
+      // ✔️ Query for Top 5 Products by Quantity Sold
+      $topProductsQuery = "
+          SELECT p.name, SUM(oi.quantity) AS total_sold
+          FROM order_items oi
+          JOIN orders o ON oi.order_id = o.order_id
+          JOIN products p ON oi.product_id = p.product_id
+          WHERE o.order_date BETWEEN ? AND ?
+            AND o.order_status NOT IN ('Cancelled', 'To Ship')
+          GROUP BY oi.product_id
+          ORDER BY total_sold DESC
+          LIMIT 5
+      ";
 
-        $stmtTop = $conn->prepare($topProductQuery);
-        $stmtTop->bind_param("ss", $startDate, $endDate);
-        $stmtTop->execute();
-        $topResult = $stmtTop->get_result();
-        $topProduct = $topResult->fetch_assoc();
-        ?>
-        <?php if ($topProduct): ?>
-          <p class="card-text fs-6 mb-1"><?= htmlspecialchars($topProduct['name']) ?></p>
-          <p class="card-text"><small><?= number_format($topProduct['total_sold']) ?> sold</small></p>
-        <?php else: ?>
-          <p class="card-text">No sales in this period</p>
-        <?php endif; ?>
-      </div>
+      $stmtTop = $conn->prepare($topProductsQuery);
+      $stmtTop->bind_param("ss", $startDate, $endDate);
+      $stmtTop->execute();
+      $topResults = $stmtTop->get_result();
+      ?>
+
+      <?php if ($topResults->num_rows > 0): ?>
+        <ul class="list-group list-group-flush bg-danger">
+          <?php while ($row = $topResults->fetch_assoc()): ?>
+            <li class="list-group-item bg-danger text-white py-1 d-flex justify-content-between">
+              <span><?= htmlspecialchars($row['name']) ?></span>
+              <span class="fw-bold"><?= number_format($row['total_sold']) ?></span>
+            </li>
+          <?php endwhile; ?>
+        </ul>
+      <?php else: ?>
+        <p class="card-text">No sales in this period</p>
+      <?php endif; ?>
+
     </div>
   </div>
 </div>
 
 
+</div>
+
+
 
           <!-- Sales Table -->
- <!-- Updated Table -->
+<div class="mb-3 d-flex justify-content-end">
+  <button class="btn btn-sm btn-primary" onclick="printSales()">
+    <i class="fas fa-print mr-1"></i> Print
+  </button>
+</div>
+
+<div id="print-area">
+  <div class="print-title">Sales Report</div>
+
 <div class="card shadow-sm">
   <div class="card-body">
     <table id="sales-table" class="table table-bordered table-striped table-hover">
@@ -324,7 +373,7 @@ while ($row = $result->fetch_assoc()) {
   </div>
 </div>
 
-
+</div>
   </div>
 </div>
 
@@ -507,6 +556,10 @@ document.addEventListener("DOMContentLoaded", function() {
   addFilterBtn.addEventListener("click", createFilterGroup);
   attachFilterLogic(document.querySelector(".filter-group"));
 });
+
+function printSales() {
+    window.print();
+}
 
   </script>
 </body>

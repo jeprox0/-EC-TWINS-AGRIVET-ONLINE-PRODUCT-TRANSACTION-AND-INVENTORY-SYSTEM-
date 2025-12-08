@@ -58,14 +58,14 @@ $result = mysqli_query($conn, $query);
         <!-- Left: Title + icon -->
         <div class="d-flex align-items-center">
           <i class="fas fa-th-large mr-2"></i> 
-          <h4 class="m-0">COURIERS</h4>
+          <h4 class="m-0">RIDERS</h4>
         </div>
 
         <!-- Right: Add Courier Button -->
         <a href="insert_rider.php" 
            class="btn mb-0"
            style="background:#4B5A3B; color:#FFFFFF; font-weight:bold;">
-          + Courier
+          + Rider
         </a>
 
       </div>

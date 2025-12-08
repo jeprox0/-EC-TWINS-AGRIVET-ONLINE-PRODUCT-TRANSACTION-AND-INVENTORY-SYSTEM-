@@ -74,7 +74,7 @@ if (isset($_GET['msg'])) {
                 toast: true,
                 position: 'top-end',
                 icon: 'success',
-                title: 'User deleted successfully!',
+                title: 'deleted successfully!',
                 showConfirmButton: false,
                 timer: 2500,
                 timerProgressBar: true

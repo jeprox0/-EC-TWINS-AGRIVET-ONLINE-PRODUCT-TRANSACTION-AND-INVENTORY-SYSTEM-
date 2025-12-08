@@ -98,7 +98,7 @@
             const riderId = this.getAttribute('data-id');
 
             Swal.fire({
-                title: 'Delete Courier?',
+                title: 'Delete Rider?',
                 text: "This rider will be permanently deleted.",
                 icon: 'warning',
                 showCancelButton: true,

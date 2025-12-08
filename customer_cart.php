@@ -230,7 +230,7 @@ if (!empty($categoryIds) || !empty($brandIds)) {
                         </div>
                     </div>
 
-                </div>
+                </div> 
             <?php endwhile; ?>
 
        <?php else: ?>
@@ -477,44 +477,52 @@ function selectAddress(addressId) {
 }
 document.addEventListener('DOMContentLoaded', () => {
 
-    // ======================================================
-    // 1) SELECT ALL / CHECKBOXES & UPDATE TOTALS
-    // ======================================================
-    const selectAllCheckbox = document.getElementById('selectAll');
-    const itemCheckboxes = document.querySelectorAll('.select-item');
+// ======================================================
+// 1) SELECT ALL / CHECKBOXES & UPDATE TOTALS
+// ======================================================
+const selectAllCheckbox = document.getElementById('selectAll');
+const itemCheckboxes = document.querySelectorAll('.select-item');
 
-    function updateTotals() {
-        let subtotal = 0;
-        document.querySelectorAll('.cart-item').forEach(item => {
-            const cb = item.querySelector('.select-item');
-            if (!cb || !cb.checked) return;
+function updateTotals() {
+    let subtotal = 0;
+    document.querySelectorAll('.cart-item').forEach(item => {
+        const cb = item.querySelector('.select-item');
+        if (!cb || !cb.checked) return;
 
-            const priceText = item.querySelector('.price').textContent.replace(/[₱,]/g, '');
-            const qty = parseInt(item.querySelector('.quantity').textContent);
-            subtotal += parseFloat(priceText) * qty;
-        });
-
-        const subtotalElem = document.getElementById('merchSubtotal');
-        const totalElem = document.getElementById('orderSummaryTotal');
-        if (subtotalElem) subtotalElem.textContent = `₱${subtotal.toFixed(2)}`;
-        if (totalElem) totalElem.textContent = `₱${subtotal.toFixed(2)}`;
-    }
-
-    if (selectAllCheckbox) {
-        selectAllCheckbox.addEventListener('change', () => {
-            itemCheckboxes.forEach(cb => cb.checked = selectAllCheckbox.checked);
-            updateTotals();
-        });
-    }
-
-    itemCheckboxes.forEach(cb => {
-        cb.addEventListener('change', () => {
-            selectAllCheckbox.checked = Array.from(itemCheckboxes).every(i => i.checked);
-            updateTotals();
-        });
+        const priceText = item.querySelector('.price').textContent.replace(/[₱,]/g, '');
+        const qty = parseInt(item.querySelector('.quantity').textContent);
+        subtotal += parseFloat(priceText) * qty;
     });
 
-    updateTotals();
+    const subtotalElem = document.getElementById('merchSubtotal');
+    const totalElem = document.getElementById('orderSummaryTotal');
+
+    const formatted = subtotal.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+    if (subtotalElem) subtotalElem.textContent = `₱${formatted}`;
+    if (totalElem) totalElem.textContent = `₱${formatted}`;
+}
+
+if (selectAllCheckbox) {
+    selectAllCheckbox.addEventListener('change', () => {
+        itemCheckboxes.forEach(cb => cb.checked = selectAllCheckbox.checked);
+        updateTotals();
+    });
+}
+
+itemCheckboxes.forEach(cb => {
+    cb.addEventListener('change', () => {
+        selectAllCheckbox.checked = Array.from(itemCheckboxes).every(i => i.checked);
+        updateTotals();
+    });
+});
+
+// Initial calculation on load
+updateTotals();
+
 
     // ======================================================
     // 2) INCREASE / DECREASE QUANTITY

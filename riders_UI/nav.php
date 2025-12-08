@@ -1,32 +1,5 @@
 <?php
-// Fetch low stock products
-$lowStockResult = $conn->query("
-    SELECT i.inventory_id, p.name, i.quantity
-    FROM inventory i
-    JOIN products p ON i.product_id = p.product_id
-    WHERE i.quantity < 10
-    ORDER BY i.quantity ASC
-");
 
-$lowStockCount = $lowStockResult->num_rows;
-
-
-// Define "near expiration" threshold in days
-$nearExpirationDays = 7;
-
-// Fetch inventory items near expiration
-$today = date('Y-m-d');
-$thresholdDate = date('Y-m-d', strtotime("+$nearExpirationDays days"));
-
-$expiringResult = $conn->query("
-    SELECT i.inventory_id, i.quantity, i.expiration_date, p.name
-    FROM inventory i
-    JOIN products p ON i.product_id = p.product_id
-    WHERE i.expiration_date BETWEEN '$today' AND '$thresholdDate'
-    ORDER BY i.expiration_date ASC
-");
-
-$expiringCount = $expiringResult->num_rows;
 
 
 ?>
@@ -158,80 +131,45 @@ Swal.fire({
  <!-- Right navbar links -->
 <ul class="navbar-nav ml-auto">
 
-<!-- Near Expiration Dropdown (moved first) -->
+  <!-- Profile Icon -->
+  <li class="nav-item">
+    <a class="nav-link" href="/eltwins_agrivet/riders_UI/riders_profile.php" title="Profile">
+      <i class="fas fa-user-circle fa-lg"></i> <!-- larger profile icon -->
+    </a>
+  </li>
+
+<!-- Notifications Dropdown -->
 <li class="nav-item dropdown">
-  <a id="nearExpBell" class="nav-link" data-toggle="dropdown" href="#">
-    <i class="fas fa-hourglass-half text-danger"></i>
-    <?php if ($expiringCount > 0): ?>
-      <span class="badge badge-danger navbar-badge"><?= $expiringCount ?></span>
+  <a id="notifBell" class="nav-link" data-toggle="dropdown" href="#">
+    <!-- Larger bell using Font Awesome size class -->
+    <i class="far fa-bell fa-lg"></i> <!-- fa-lg makes it slightly larger -->
+    <!-- Or use fa-2x for even bigger -->
+    <?php
+      $rider_id = $_SESSION['rider_id'] ?? 0;
+
+      $shippedDeliveriesResult = $conn->prepare("
+        SELECT COUNT(*) AS total 
+        FROM deliveries 
+        WHERE status = 'Shipped' AND rider_id = ?
+      ");
+      $shippedDeliveriesResult->bind_param("i", $rider_id);
+      $shippedDeliveriesResult->execute();
+      $shippedDeliveriesResult = $shippedDeliveriesResult->get_result();
+      $shippedDeliveries = $shippedDeliveriesResult->fetch_assoc()['total'] ?? 0;
+
+      if ($shippedDeliveries > 0): ?>
+        <span id="notifBadge" class="badge badge-danger navbar-badge"><?= $shippedDeliveries ?></span>
     <?php endif; ?>
   </a>
-  <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right" style="max-width: 300px; word-wrap: break-word; overflow-wrap: break-word;">
-    <span class="dropdown-item dropdown-header"><?= $expiringCount ?> Near Expiration</span>
+  <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
+    <span class="dropdown-item dropdown-header"><?= $shippedDeliveries ?> Assigned Deliveries</span>
     <div class="dropdown-divider"></div>
-    <?php if ($expiringCount > 0): ?>
-      <?php while ($item = $expiringResult->fetch_assoc()): ?>
-       <a href="/eltwins_agrivet/web/inventory/inventory.php?highlight=expiring&inventory_id=<?= $item['inventory_id'] ?>" 
-   class="dropdown-item" 
-   style="white-space: normal; word-break: break-word;">
-  <strong><?= htmlspecialchars($item['name']) ?></strong> — 
-  <span class="text-muted">expires on <?= date('M d, Y', strtotime($item['expiration_date'])) ?></span>
-</a>
-
-
-      <?php endwhile; ?>
-    <?php else: ?>
-      <span class="dropdown-item text-muted">No items near expiration</span>
-    <?php endif; ?>
+    <a href="/eltwins_agrivet/riders_UI/deliveries.php" class="dropdown-item">
+      <i class="fas fa-truck mr-2"></i> View Deliveries
+    </a>
   </div>
 </li>
 
-
-  <!-- Low Stock Dropdown (now second) -->
-  <li class="nav-item dropdown">
-    <a id="lowStockBell" class="nav-link" data-toggle="dropdown" href="#">
-      <i class="fas fa-exclamation-triangle text-warning"></i>
-      <?php if ($lowStockCount > 0): ?>
-        <span class="badge badge-warning navbar-badge"><?= $lowStockCount ?></span>
-      <?php endif; ?>
-    </a>
-    <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
-      <span class="dropdown-item dropdown-header"><?= $lowStockCount ?> Low Stock</span>
-      <div class="dropdown-divider"></div>
-      <?php if ($lowStockCount > 0): ?>
-       <?php while ($product = $lowStockResult->fetch_assoc()): ?>
-  <a href="/eltwins_agrivet/web/inventory/inventory.php?highlight=low&inventory_id=<?= $product['inventory_id'] ?>" 
-     class="dropdown-item">
-    <i class="fas fa-box mr-2"></i> Low Stock <?= htmlspecialchars($product['name']) ?> 
-    (<strong><?= $product['quantity'] ?></strong>)
-  </a>
-<?php endwhile; ?>
-
-      <?php else: ?>
-        <span class="dropdown-item text-muted">All products in stock</span>
-      <?php endif; ?>
-    </div>
-  </li>
-
-  <!-- Notifications Dropdown (now last) -->
-  <li class="nav-item dropdown">
-    <a id="notifBell" class="nav-link" data-toggle="dropdown" href="#">
-      <i class="far fa-bell"></i>
-      <?php
-        $newOrdersResult = $conn->query("SELECT COUNT(*) AS total FROM orders WHERE order_status = 'To Ship'");
-        $newOrders = $newOrdersResult->fetch_assoc()['total'] ?? 0;
-        if ($newOrders > 0): ?>
-          <span id="notifBadge" class="badge badge-danger navbar-badge"><?= $newOrders ?></span>
-      <?php endif; ?>
-    </a>
-    <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
-      <span class="dropdown-item dropdown-header"><?= $newOrders ?> New Orders</span>
-      <div class="dropdown-divider"></div>
-      <a href="/eltwins_agrivet/order.php" class="dropdown-item">
-        <i class="fas fa-shopping-cart mr-2"></i> View Orders
-      </a>
-    </div>
-  </li>
 
 </ul>
 
