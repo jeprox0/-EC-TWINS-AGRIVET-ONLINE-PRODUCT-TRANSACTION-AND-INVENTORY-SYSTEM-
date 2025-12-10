@@ -116,31 +116,34 @@ while ($row = $result->fetch_assoc()) {
 <html lang="en">
 
 <style>
-  @media print {
+ /* Hide print elements on screen */
+.print-only {
+  display: none;
+}
+
+@media print {
+
+  /* Show print-only elements */
+  .print-only {
+    display: block !important;
+  }
+
   body * {
     visibility: hidden;
   }
+
   #print-area, #print-area * {
     visibility: visible;
   }
+
   #print-area {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
   }
-
-  /* Remove backgrounds for cleaner printing */
-  .card, .table, th, td {
-    background: white !important;
-    color: black !important;
-  }
-
-  /* Optional: smaller font for table */
-  table {
-    font-size: 14px;
-  }
 }
+
 </style>
   <!-- Bootstrap Icons CDN -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
@@ -325,30 +328,56 @@ Sales Report
     <i class="fas fa-print mr-1"></i> Print
   </button>
 </div>
+<?php
+  $firstName = $_SESSION['first_name'] ?? 'Unknown';
+  $lastName  = $_SESSION['last_name'] ?? 'User';
+  $today = date("F d, Y");
+?>
 
 <div id="print-area">
-  <div class="print-title">Sales Report</div>
 
-<div class="card shadow-sm">
-  <div class="card-body">
-    <table id="sales-table" class="table table-bordered table-striped table-hover">
-      <thead class="table-dark">
-        <tr>
-          <th>Branch</th>
-          <th>Product</th>
-          <th>Source</th>
-          <th>Total Quantity</th>
-          <th>Total Sales</th>
-        </tr>
-      </thead>
-      <tbody>
-        <?php 
-        $overallTotalSales = 0; // Initialize total
-        $overallTotalQuantity = 0;
-        foreach ($salesData as $row): 
-          $overallTotalSales += $row['total_sales'];
-          $overallTotalQuantity += $row['total_quantity'];
-        ?>
+ <!-- PRINT HEADER (HIDDEN ON SCREEN) -->
+<div class="print-only mb-4">
+
+  <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
+
+      <!-- Left: Logo + Company Name -->
+      <div style="display:flex; align-items:center;">
+        <img src="uploads/eltwins.png" width="80" alt="Company Logo" style="margin-right:10px;">
+        <h2 class="mb-0">EC Twins Agrivet</h2>
+      </div>
+
+      <!-- Right: Date -->
+      <div style="text-align:right; font-size:14px;">
+        <strong><?= $today ?></strong>
+      </div>
+  </div>
+
+  <!-- Centered Title -->
+  <h3 style="text-align:center; margin-top:10px;">Sales Report</h3>
+
+</div>
+
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+
+      <table id="sales-table" class="table table-bordered table-striped table-hover">
+        <thead class="table-dark">
+          <tr>
+            <th>Branch</th>
+            <th>Product</th>
+            <th>Source</th>
+            <th>Total Quantity</th>
+            <th>Total Sales</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php 
+          $overallTotalSales = 0;
+          foreach ($salesData as $row):
+            $overallTotalSales += $row['total_sales'];
+          ?>
           <tr>
             <td><?= htmlspecialchars($row['branch_name']) ?></td>
             <td><?= htmlspecialchars($row['product_name']) ?></td>
@@ -360,22 +389,29 @@ Sales Report
             <td><?= number_format($row['total_quantity']) ?></td>
             <td>₱<?= number_format($row['total_sales'], 2) ?></td>
           </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-<!-- Overall Totals aligned to the right -->
-<div class="d-flex justify-content-end mt-3">
-  <div class="text-end">
-    <span class="fw-bold fs-5 text-secondary">Overall Total Sales:</span>
-    <span class="fw-bold fs-4" style="color: #6a0f18;">
-      ₱<?= number_format($overallTotalSales, 2) ?>
-    </span>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+
+      <div class="d-flex justify-content-end mt-3">
+        <div class="text-end">
+          <span class="fw-bold fs-5 text-secondary">Overall Total Sales:</span>
+          <span class="fw-bold fs-4" style="color:#6a0f18;">
+            ₱<?= number_format($overallTotalSales, 2) ?>
+          </span>
+        </div>
+      </div>
+
+      <!-- PRINT FOOTER (HIDDEN ON SCREEN) -->
+      <div class="print-only mt-5">
+        <hr>
+        <p><strong>Printed By:</strong> <?= htmlspecialchars($firstName . " " . $lastName) ?></p>
+      </div>
+
+    </div>
   </div>
 </div>
 
-</div>
-  </div>
-</div>
 
           </div>
 
